@@ -1,6 +1,16 @@
 # asystop
 
-A one-shot Linux/Android system information tool. CPU information is available without root on kernels with readable CPUFreq and CPUIdle sysfs attributes. Android commonly restricts battery and charger sysfs data to root.
+A one-shot Linux/Android system information tool. CPU information is available without root on kernels with readable CPUFreq and CPUIdle sysfs attributes. Android commonly restricts other hardware sysfs data to root.
+
+Run without a subcommand to print every section:
+
+```sh
+./asystop
+# For all restricted hardware fields:
+sudo ./asystop
+```
+
+Individual sections are also available as subcommands.
 
 ## CPU snapshot
 
