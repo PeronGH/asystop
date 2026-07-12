@@ -1,6 +1,8 @@
 # asystop
 
-A one-shot, rootless Linux/Android CPU frequency and utilization snapshot. It reads CPUFreq and CPUIdle counters under `/sys/devices/system/cpu`; it does not use `/proc/stat`.
+A one-shot Linux/Android system information tool. CPU information is available without root on kernels with readable CPUFreq and CPUIdle sysfs attributes. Android commonly restricts battery and charger sysfs data to root.
+
+## CPU snapshot
 
 ```sh
 go build -o asystop .
@@ -24,9 +26,11 @@ Frequency is the policy's `scaling_cur_freq`, and max is its hardware limit from
 
 ```sh
 ./asystop battery
+# If Android denies access:
+sudo ./asystop battery
 ```
 
-The battery command reads fixed attributes under `/sys/class/power_supply/battery`, including charge percentage, status, health, temperature, voltage, current, power, capacity or energy, cycle count, estimated time remaining, and identity. Missing attributes are omitted and permission errors are shown inline.
+The battery command reads the generic Qualcomm battery attributes at `/sys/class/power_supply/battery`. It reports available status, health, charge type and percentage, voltage, current, temperature, charge counters, cycle count, model, time estimates, and power. Missing attributes are omitted and permission errors are shown inline. On Android it will commonly need to be run as root:
 
 ## Charger snapshot
 
@@ -34,4 +38,4 @@ The battery command reads fixed attributes under `/sys/class/power_supply/batter
 ./asystop charger
 ```
 
-The charger command reads the generic Qualcomm USB power-supply attributes under `/sys/class/power_supply/usb`. It shows online state, USB or PD type, current and maximum voltage, current and maximum current, input current limit, and connector temperature when exposed by the driver. It does not enumerate sysfs or attempt to identify a charger, because Qualcomm's generic interface exposes no charger identity.
+The charger command reads fixed generic Qualcomm attributes at `/sys/class/power_supply/usb`. It reports online state, the selected USB or PD protocol, measured and maximum voltage and current, input current limit, and connector temperature. Missing attributes are omitted and permission errors are shown inline. Qualcomm's generic interface does not expose charger identity. Android commonly requires root to read these attributes.
