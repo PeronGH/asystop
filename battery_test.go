@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
-func TestReadBatteries(t *testing.T) {
+func TestReadBatteriesShowsAvailableAndMissingFields(t *testing.T) {
 	root := t.TempDir()
 	batteryDir := filepath.Join(root, "BAT0")
 	chargerDir := filepath.Join(root, "usb")
@@ -28,17 +30,40 @@ func TestReadBatteries(t *testing.T) {
 	if len(batteries) != 1 || batteries[0].name != "BAT0" {
 		t.Fatalf("readBatteries() = %#v, want BAT0", batteries)
 	}
-	want := []batteryMetric{
-		{label: "Charge", value: "73%"},
-		{label: "Temperature", value: "31.5 °C"},
-		{label: "Voltage", value: "4.125 V"},
+	assertBatteryMetric(t, batteries[0], "Charge", "73%")
+	assertBatteryMetric(t, batteries[0], "Temperature", "31.5 °C")
+	assertBatteryMetric(t, batteries[0], "Voltage", "4.125 V")
+	assertBatteryMetricMissing(t, batteries[0], "Health")
+}
+
+func TestReadErrorValue(t *testing.T) {
+	if got := readErrorValue(fs.ErrPermission); got != "permission denied" {
+		t.Fatalf("readErrorValue(permission) = %q", got)
 	}
-	if len(batteries[0].metrics) != len(want) {
-		t.Fatalf("metrics = %#v, want %#v", batteries[0].metrics, want)
+	other := errors.New("read failed")
+	if got := readErrorValue(other); got != other.Error() {
+		t.Fatalf("readErrorValue(other) = %q", got)
 	}
-	for index := range want {
-		if batteries[0].metrics[index] != want[index] {
-			t.Errorf("metric %d = %#v, want %#v", index, batteries[0].metrics[index], want[index])
+}
+
+func assertBatteryMetric(t *testing.T, battery battery, label, want string) {
+	t.Helper()
+	for _, metric := range battery.metrics {
+		if metric.label == label {
+			if metric.value != want {
+				t.Errorf("%s = %q, want %q", label, metric.value, want)
+			}
+			return
+		}
+	}
+	t.Errorf("metric %q is missing", label)
+}
+
+func assertBatteryMetricMissing(t *testing.T, battery battery, label string) {
+	t.Helper()
+	for _, metric := range battery.metrics {
+		if metric.label == label {
+			t.Errorf("metric %q should be omitted", label)
 		}
 	}
 }

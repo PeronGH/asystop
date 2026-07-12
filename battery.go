@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -30,6 +31,8 @@ type batteryAttribute struct {
 }
 
 var batteryAttributes = []batteryAttribute{
+	{"type", "Type", textValue},
+	{"present", "Present", booleanValue},
 	{"status", "Status", textValue},
 	{"capacity", "Charge", suffixValue("%")},
 	{"capacity_level", "Capacity level", textValue},
@@ -87,6 +90,9 @@ func newBatteryCommand() *cobra.Command {
 func readBatteries(root string) ([]battery, error) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
+		if errors.Is(err, fs.ErrPermission) {
+			return []battery{readBattery(filepath.Join(root, "battery"), "battery")}, nil
+		}
 		return nil, fmt.Errorf("read power supplies: %w", err)
 	}
 	var batteries []battery
@@ -96,30 +102,58 @@ func readBatteries(root string) ([]battery, error) {
 		if err != nil || supplyType != "Battery" {
 			continue
 		}
-		item := battery{name: entry.Name()}
-		for _, attribute := range batteryAttributes {
-			raw, err := readText(filepath.Join(dir, attribute.file))
-			if err != nil {
-				continue
-			}
-			value, err := attribute.format(raw)
-			if err != nil {
-				return nil, fmt.Errorf("%s/%s: %w", entry.Name(), attribute.file, err)
-			}
-			item.metrics = append(item.metrics, batteryMetric{label: attribute.label, value: value})
-		}
-		batteries = append(batteries, item)
+		batteries = append(batteries, readBattery(dir, entry.Name()))
 	}
 	if len(batteries) == 0 {
-		return nil, errors.New("no readable batteries in power-supply sysfs")
+		return nil, errors.New("no batteries in power-supply sysfs")
 	}
 	return batteries, nil
+}
+
+func readBattery(dir, name string) battery {
+	item := battery{name: name}
+	for _, attribute := range batteryAttributes {
+		raw, err := readText(filepath.Join(dir, attribute.file))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			item.metrics = append(item.metrics, batteryMetric{label: attribute.label, value: readErrorValue(err)})
+			continue
+		}
+		value, err := attribute.format(raw)
+		if err != nil {
+			value = "invalid value: " + err.Error()
+		}
+		item.metrics = append(item.metrics, batteryMetric{label: attribute.label, value: value})
+	}
+	return item
+}
+
+func readErrorValue(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return "permission denied"
+	default:
+		return err.Error()
+	}
 }
 
 func textValue(value string) (string, error) { return value, nil }
 
 func suffixValue(suffix string) func(string) (string, error) {
 	return func(value string) (string, error) { return value + suffix, nil }
+}
+
+func booleanValue(value string) (string, error) {
+	switch value {
+	case "0":
+		return "no", nil
+	case "1":
+		return "yes", nil
+	default:
+		return "", fmt.Errorf("expected 0 or 1, got %q", value)
+	}
 }
 
 func integerValue(value string) (string, error) {
