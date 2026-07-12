@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -24,25 +23,28 @@ type batteryMetric struct {
 	value string
 }
 
-type batteryAttribute struct {
+type sysfsAttribute struct {
 	file   string
 	label  string
 	format func(string) (string, error)
 }
 
-var batteryAttributes = []batteryAttribute{
+var batteryAttributes = []sysfsAttribute{
 	{"type", "Type", textValue},
 	{"present", "Present", booleanValue},
 	{"status", "Status", textValue},
 	{"capacity", "Charge", suffixValue("%")},
 	{"capacity_level", "Capacity level", textValue},
+	{"charge_type", "Charge type", textValue},
 	{"health", "Health", textValue},
 	{"technology", "Technology", textValue},
 	{"temp", "Temperature", scaledValue(10, "°C")},
 	{"voltage_now", "Voltage", scaledValue(1_000_000, "V")},
 	{"current_now", "Current", scaledValue(1_000, "mA")},
 	{"power_now", "Power", scaledValue(1_000, "mW")},
+	{"power_avg", "Average power", scaledValue(1_000, "mW")},
 	{"charge_now", "Charge now", scaledValue(1_000, "mAh")},
+	{"charge_counter", "Charge counter", scaledValue(1_000, "mAh")},
 	{"charge_full", "Charge full", scaledValue(1_000, "mAh")},
 	{"charge_full_design", "Charge design", scaledValue(1_000, "mAh")},
 	{"energy_now", "Energy now", scaledValue(1_000, "mWh")},
@@ -50,10 +52,15 @@ var batteryAttributes = []batteryAttribute{
 	{"energy_full_design", "Energy design", scaledValue(1_000, "mWh")},
 	{"cycle_count", "Cycles", integerValue},
 	{"time_to_empty_now", "Time to empty", durationValue},
+	{"time_to_empty_avg", "Average time to empty", durationValue},
 	{"time_to_full_now", "Time to full", durationValue},
+	{"time_to_full_avg", "Average time to full", durationValue},
 	{"manufacturer", "Manufacturer", textValue},
 	{"model_name", "Model", textValue},
 	{"serial_number", "Serial", textValue},
+	{"voltage_min", "Minimum voltage", scaledValue(1_000_000, "V")},
+	{"voltage_max", "Maximum voltage", scaledValue(1_000_000, "V")},
+	{"voltage_ocv", "Open-circuit voltage", scaledValue(1_000_000, "V")},
 }
 
 func newBatteryCommand() *cobra.Command {
@@ -88,26 +95,7 @@ func newBatteryCommand() *cobra.Command {
 }
 
 func readBatteries(root string) ([]battery, error) {
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		if errors.Is(err, fs.ErrPermission) {
-			return []battery{readBattery(filepath.Join(root, "battery"), "battery")}, nil
-		}
-		return nil, fmt.Errorf("read power supplies: %w", err)
-	}
-	var batteries []battery
-	for _, entry := range entries {
-		dir := filepath.Join(root, entry.Name())
-		supplyType, err := readText(filepath.Join(dir, "type"))
-		if err != nil || supplyType != "Battery" {
-			continue
-		}
-		batteries = append(batteries, readBattery(dir, entry.Name()))
-	}
-	if len(batteries) == 0 {
-		return nil, errors.New("no batteries in power-supply sysfs")
-	}
-	return batteries, nil
+	return []battery{readBattery(filepath.Join(root, "battery"), "battery")}, nil
 }
 
 func readBattery(dir, name string) battery {

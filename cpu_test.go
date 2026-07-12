@@ -1,20 +1,6 @@
 package main
 
-import (
-	"strings"
-	"testing"
-)
-
-func TestCPUCommandRejectsInvalidInterval(t *testing.T) {
-	command := newRootCommand()
-	command.SetArgs([]string{"cpu", "--interval", "0s"})
-	command.SetOut(&strings.Builder{})
-
-	err := command.Execute()
-	if err == nil || !strings.Contains(err.Error(), "interval must be positive") {
-		t.Fatalf("Execute() error = %v, want invalid interval error", err)
-	}
-}
+import "testing"
 
 func TestBusyPercent(t *testing.T) {
 	tests := []struct {

@@ -26,4 +26,12 @@ Frequency is the policy's `scaling_cur_freq`, and max is its hardware limit from
 ./asystop battery
 ```
 
-The battery command reads available values from `/sys/class/power_supply`, including charge percentage, status, health, temperature, voltage, current, power, capacity or energy, cycle count, estimated time remaining, and identity. The exact fields depend on the power-supply driver. Some Android SELinux policies deny apps access to this directory even without traditional Unix permission errors; on those devices the command reports that access error and cannot operate without an additional privilege mechanism.
+The battery command reads fixed attributes under `/sys/class/power_supply/battery`, including charge percentage, status, health, temperature, voltage, current, power, capacity or energy, cycle count, estimated time remaining, and identity. Missing attributes are omitted and permission errors are shown inline.
+
+## Charger snapshot
+
+```sh
+./asystop charger
+```
+
+The charger command reads the generic Qualcomm USB power-supply attributes under `/sys/class/power_supply/usb`. It shows online state, USB or PD type, current and maximum voltage, current and maximum current, input current limit, and connector temperature when exposed by the driver. It does not enumerate sysfs or attempt to identify a charger, because Qualcomm's generic interface exposes no charger identity.
