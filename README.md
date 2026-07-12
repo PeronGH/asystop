@@ -49,3 +49,13 @@ sudo ./asystop ufs
 ```
 
 The UFS command reads the standard UFS descriptors and link information through `/sys/class/scsi_host/host0/device/..`. It reports device identity, UFS version, raw capacity, JEDEC pre-EOL and lifetime estimates, and current link configuration. Missing attributes are omitted and permission errors are shown inline.
+
+## Panel snapshot
+
+```sh
+./asystop panel
+# If Android denies access:
+sudo ./asystop panel
+```
+
+The panel command reads fixed Qualcomm DRM and backlight sysfs attributes. It reports connector state, resolution, supported refresh rates, DSI mode, panel state, brightness, and measured frame activity. It does not read or interpret EDID. Missing attributes are omitted and permission errors are shown inline.
