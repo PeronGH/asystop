@@ -11,9 +11,9 @@ go build -o asystop .
 Example output:
 
 ```text
-CPU  FREQUENCY  BUSY
-0       998 MHz   12.4%
-1       998 MHz    7.1%
+CPU  FREQUENCY  MAX       BUSY
+0    998 MHz    3629 MHz  12.4%
+1    998 MHz    3629 MHz   7.1%
 ```
 
-Frequency is the policy's `scaling_cur_freq`. Busy percentage is sampled from every core's cumulative CPUIdle state counters and calculated as `1 - Δidle / Δwall`. Availability depends on the kernel exposing readable CPUFreq and CPUIdle sysfs attributes.
+Frequency is the policy's `scaling_cur_freq`, and max is its hardware limit from `cpuinfo_max_freq`. Busy percentage is sampled from every core's cumulative CPUIdle state counters and calculated as `1 - Δidle / Δwall`. Availability depends on the kernel exposing readable CPUFreq and CPUIdle sysfs attributes.

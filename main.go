@@ -19,9 +19,15 @@ type cpuSample struct {
 }
 
 type result struct {
-	cpu     int
-	freqKHz uint64
-	busy    float64
+	cpu        int
+	freqKHz    uint64
+	maxFreqKHz uint64
+	busy       float64
+}
+
+type frequency struct {
+	currentKHz uint64
+	maxKHz     uint64
 }
 
 func main() {
@@ -38,9 +44,10 @@ func main() {
 		os.Exit(1)
 	}
 	table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(table, "CPU\tFREQUENCY\tBUSY")
+	fmt.Fprintln(table, "CPU\tFREQUENCY\tMAX\tBUSY")
 	for _, r := range results {
-		fmt.Fprintf(table, "%d\t%.0f MHz\t%.1f%%\n", r.cpu, float64(r.freqKHz)/1000, r.busy)
+		fmt.Fprintf(table, "%d\t%.0f MHz\t%.0f MHz\t%.1f%%\n",
+			r.cpu, float64(r.freqKHz)/1000, float64(r.maxFreqKHz)/1000, r.busy)
 	}
 	if err := table.Flush(); err != nil {
 		fmt.Fprintf(os.Stderr, "asystop: write output: %v\n", err)
@@ -72,7 +79,12 @@ func measure(root string, interval time.Duration) ([]result, error) {
 		if !okA || !okB {
 			continue
 		}
-		results = append(results, result{cpu: cpu, freqKHz: frequency, busy: busyPercent(b.idleUS, a.idleUS, elapsedUS)})
+		results = append(results, result{
+			cpu:        cpu,
+			freqKHz:    frequency.currentKHz,
+			maxFreqKHz: frequency.maxKHz,
+			busy:       busyPercent(b.idleUS, a.idleUS, elapsedUS),
+		})
 	}
 	sort.Slice(results, func(i, j int) bool { return results[i].cpu < results[j].cpu })
 	if len(results) == 0 {
@@ -116,14 +128,18 @@ func readIdle(root string) (map[int]cpuSample, error) {
 	return out, nil
 }
 
-func readFrequencies(root string) (map[int]uint64, error) {
+func readFrequencies(root string) (map[int]frequency, error) {
 	policies, err := filepath.Glob(filepath.Join(root, "cpufreq", "policy*"))
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[int]uint64)
+	out := make(map[int]frequency)
 	for _, policy := range policies {
-		frequency, err := readUint(filepath.Join(policy, "scaling_cur_freq"))
+		current, err := readUint(filepath.Join(policy, "scaling_cur_freq"))
+		if err != nil {
+			continue
+		}
+		maximum, err := readUint(filepath.Join(policy, "cpuinfo_max_freq"))
 		if err != nil {
 			continue
 		}
@@ -134,7 +150,7 @@ func readFrequencies(root string) (map[int]uint64, error) {
 		for _, field := range strings.Fields(string(cpus)) {
 			cpu, err := strconv.Atoi(field)
 			if err == nil {
-				out[cpu] = frequency
+				out[cpu] = frequency{currentKHz: current, maxKHz: maximum}
 			}
 		}
 	}
