@@ -59,3 +59,13 @@ sudo ./asystop panel
 ```
 
 The panel command reads fixed Qualcomm DRM and backlight sysfs attributes. It reports connector state, resolution, supported refresh rates, DSI mode, panel state, brightness, and measured frame activity. It does not read or interpret EDID. Missing attributes are omitted and permission errors are shown inline.
+
+## Memory snapshot
+
+```sh
+./asystop memory
+# Root may be needed for zram statistics:
+sudo ./asystop memory
+```
+
+The memory command reports total usable memory without duplicating `/proc/meminfo`, plus Qualcomm DDR frequency, hardware range, bandwidth-monitor and CPU-cluster memory-latency votes, DMA heap pools, and high-value zram compression statistics. Missing attributes are omitted and permission errors are shown inline.
