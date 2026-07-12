@@ -1,0 +1,163 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type cpuSample struct {
+	idleUS uint64
+}
+
+type result struct {
+	cpu     int
+	freqKHz uint64
+	busy    float64
+}
+
+func main() {
+	interval := flag.Duration("interval", 500*time.Millisecond, "measurement interval")
+	flag.Parse()
+	if *interval <= 0 {
+		fmt.Fprintln(os.Stderr, "asystop: interval must be positive")
+		os.Exit(2)
+	}
+
+	results, err := measure("/sys/devices/system/cpu", *interval)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "asystop: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Println("CPU  FREQUENCY  BUSY")
+	for _, r := range results {
+		fmt.Printf("%-4d %7.0f MHz  %5.1f%%\n", r.cpu, float64(r.freqKHz)/1000, r.busy)
+	}
+}
+
+func measure(root string, interval time.Duration) ([]result, error) {
+	before, err := readIdle(root)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	time.Sleep(interval)
+	elapsedUS := uint64(time.Since(start) / time.Microsecond)
+	after, err := readIdle(root)
+	if err != nil {
+		return nil, err
+	}
+	frequencies, err := readFrequencies(root)
+	if err != nil {
+		return nil, err
+	}
+
+	results := make([]result, 0, len(frequencies))
+	for cpu, frequency := range frequencies {
+		a, okA := after[cpu]
+		b, okB := before[cpu]
+		if !okA || !okB {
+			continue
+		}
+		results = append(results, result{cpu: cpu, freqKHz: frequency, busy: busyPercent(b.idleUS, a.idleUS, elapsedUS)})
+	}
+	sort.Slice(results, func(i, j int) bool { return results[i].cpu < results[j].cpu })
+	if len(results) == 0 {
+		return nil, errors.New("no online CPUs with readable cpufreq and cpuidle data")
+	}
+	return results, nil
+}
+
+func readIdle(root string) (map[int]cpuSample, error) {
+	cpuDirs, err := filepath.Glob(filepath.Join(root, "cpu[0-9]*"))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int]cpuSample)
+	for _, dir := range cpuDirs {
+		cpu, err := strconv.Atoi(strings.TrimPrefix(filepath.Base(dir), "cpu"))
+		if err != nil || !isOnline(dir) {
+			continue
+		}
+		files, err := filepath.Glob(filepath.Join(dir, "cpuidle", "state*", "time"))
+		if err != nil || len(files) == 0 {
+			continue
+		}
+		var total uint64
+		valid := true
+		for _, file := range files {
+			value, err := readUint(file)
+			if err != nil {
+				valid = false
+				break
+			}
+			total += value
+		}
+		if valid {
+			out[cpu] = cpuSample{idleUS: total}
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("no readable CPU idle counters")
+	}
+	return out, nil
+}
+
+func readFrequencies(root string) (map[int]uint64, error) {
+	policies, err := filepath.Glob(filepath.Join(root, "cpufreq", "policy*"))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int]uint64)
+	for _, policy := range policies {
+		frequency, err := readUint(filepath.Join(policy, "scaling_cur_freq"))
+		if err != nil {
+			continue
+		}
+		cpus, err := os.ReadFile(filepath.Join(policy, "affected_cpus"))
+		if err != nil {
+			continue
+		}
+		for _, field := range strings.Fields(string(cpus)) {
+			cpu, err := strconv.Atoi(field)
+			if err == nil {
+				out[cpu] = frequency
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("no readable cpufreq policies")
+	}
+	return out, nil
+}
+
+func isOnline(cpuDir string) bool {
+	value, err := os.ReadFile(filepath.Join(cpuDir, "online"))
+	return errors.Is(err, fs.ErrNotExist) || (err == nil && strings.TrimSpace(string(value)) == "1")
+}
+
+func readUint(path string) (uint64, error) {
+	value, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseUint(strings.TrimSpace(string(value)), 10, 64)
+}
+
+func busyPercent(beforeIdle, afterIdle, wallUS uint64) float64 {
+	if wallUS == 0 || afterIdle < beforeIdle {
+		return 0
+	}
+	idle := afterIdle - beforeIdle
+	if idle >= wallUS {
+		return 0
+	}
+	return 100 * (1 - float64(idle)/float64(wallUS))
+}
