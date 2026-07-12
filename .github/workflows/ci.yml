@@ -35,7 +35,7 @@ jobs:
       - name: Determine next version tag
         id: tag
         run: |
-          latest=$(git tag -l 'v[0-9]*' | grep -E '^v[0-9]+$' | sort -V | tail -n 1)
+          latest=$(git tag -l 'v[0-9]*' | awk '/^v[0-9]+$/' | sort -V | tail -n 1)
           if [ -z "$latest" ]; then
             next=v1
           else
