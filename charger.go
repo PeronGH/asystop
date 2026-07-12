@@ -22,6 +22,18 @@ var chargerAttributes = []sysfsAttribute{
 	{"temp", "Temperature", scaledValue(1, "°C")},
 }
 
+var typeCAttributes = []struct {
+	path      string
+	attribute sysfsAttribute
+}{
+	{"/sys/class/typec/port0", sysfsAttribute{"power_role", "Power role", selectedValue}},
+	{"/sys/class/typec/port0", sysfsAttribute{"data_role", "Data role", selectedValue}},
+	{"/sys/class/typec/port0", sysfsAttribute{"power_operation_mode", "PD mode", textValue}},
+	{"/sys/class/typec/port0", sysfsAttribute{"usb_power_delivery_revision", "PD revision", textValue}},
+	{"/sys/class/typec/port0", sysfsAttribute{"usb_typec_revision", "Type-C revision", textValue}},
+	{"/sys/class/typec/port0/port0-partner", sysfsAttribute{"accessory_mode", "Accessory mode", textValue}},
+}
+
 func newChargerCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "charger",
@@ -51,6 +63,22 @@ func readCharger(root string) []batteryMetric {
 	metrics := make([]batteryMetric, 0, len(chargerAttributes))
 	for _, attribute := range chargerAttributes {
 		raw, err := readText(filepath.Join(root, attribute.file))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			metrics = append(metrics, batteryMetric{label: attribute.label, value: readErrorValue(err)})
+			continue
+		}
+		value, err := attribute.format(raw)
+		if err != nil {
+			value = "invalid value: " + err.Error()
+		}
+		metrics = append(metrics, batteryMetric{label: attribute.label, value: value})
+	}
+	for _, item := range typeCAttributes {
+		attribute := item.attribute
+		raw, err := readText(filepath.Join(item.path, attribute.file))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}

@@ -48,7 +48,7 @@ The battery command reads the generic Qualcomm battery attributes at `/sys/class
 ./asystop charger
 ```
 
-The charger command reads fixed generic Qualcomm attributes at `/sys/class/power_supply/usb`. It reports online state, the selected USB or PD protocol, measured and maximum voltage and current, input current limit, and connector temperature. Missing attributes are omitted and permission errors are shown inline. Qualcomm's generic interface does not expose charger identity. Android commonly requires root to read these attributes.
+The charger command reads fixed generic Qualcomm attributes at `/sys/class/power_supply/usb`. It reports online state, the selected USB or PD protocol, measured and maximum voltage and current, input current limit, connector temperature, power and data roles, PD and Type-C revisions, and accessory mode. Missing attributes are omitted and permission errors are shown inline. Qualcomm's generic interface does not expose charger identity. Android commonly requires root to read these attributes.
 
 ## UFS snapshot
 
