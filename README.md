@@ -39,3 +39,13 @@ The battery command reads the generic Qualcomm battery attributes at `/sys/class
 ```
 
 The charger command reads fixed generic Qualcomm attributes at `/sys/class/power_supply/usb`. It reports online state, the selected USB or PD protocol, measured and maximum voltage and current, input current limit, and connector temperature. Missing attributes are omitted and permission errors are shown inline. Qualcomm's generic interface does not expose charger identity. Android commonly requires root to read these attributes.
+
+## UFS snapshot
+
+```sh
+./asystop ufs
+# If Android denies access:
+sudo ./asystop ufs
+```
+
+The UFS command reads the standard UFS descriptors and link information through `/sys/class/scsi_host/host0/device/..`. It reports device identity, UFS version, raw capacity, JEDEC pre-EOL and lifetime estimates, and current link configuration. Missing attributes are omitted and permission errors are shown inline.

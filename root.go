@@ -10,6 +10,6 @@ func newRootCommand() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
-	root.AddCommand(newCPUCommand(), newBatteryCommand(), newChargerCommand())
+	root.AddCommand(newCPUCommand(), newBatteryCommand(), newChargerCommand(), newUFSCommand())
 	return root
 }
