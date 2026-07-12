@@ -19,3 +19,11 @@ CPU  FREQUENCY  MAX       BUSY
 ```
 
 Frequency is the policy's `scaling_cur_freq`, and max is its hardware limit from `cpuinfo_max_freq`. Busy percentage is sampled from every core's cumulative CPUIdle state counters and calculated as `1 - Δidle / Δwall`. Availability depends on the kernel exposing readable CPUFreq and CPUIdle sysfs attributes.
+
+## Battery snapshot
+
+```sh
+./asystop battery
+```
+
+The battery command reads available values from `/sys/class/power_supply`, including charge percentage, status, health, temperature, voltage, current, power, capacity or energy, cycle count, estimated time remaining, and identity. The exact fields depend on the power-supply driver. Some Android SELinux policies deny apps access to this directory even without traditional Unix permission errors; on those devices the command reports that access error and cannot operate without an additional privilege mechanism.
