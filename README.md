@@ -30,7 +30,7 @@ CPU  FREQUENCY  MAX       BUSY
 1    998 MHz    3629 MHz   7.1%
 ```
 
-Frequency is the policy's `scaling_cur_freq`, and max is its hardware limit from `cpuinfo_max_freq`. Busy percentage is sampled from every core's cumulative CPUIdle state counters and calculated as `1 - Δidle / Δwall`. Availability depends on the kernel exposing readable CPUFreq and CPUIdle sysfs attributes.
+Frequency is the policy's `scaling_cur_freq`, and max is its hardware limit from `cpuinfo_max_freq`. When `/proc/stat` is readable, busy percentage comes directly from per-CPU scheduler counters. Otherwise, it falls back to cumulative CPUIdle state counters and `1 - Δidle / Δwall`. Availability depends on the kernel exposing readable CPUFreq data and either usage source.
 
 ## Battery snapshot
 

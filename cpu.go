@@ -19,6 +19,11 @@ type cpuSample struct {
 	idleUS uint64
 }
 
+type cpuStat struct {
+	total uint64
+	idle  uint64
+}
+
 type cpuResult struct {
 	cpu        int
 	freqKHz    uint64
@@ -59,14 +64,7 @@ func newCPUCommand() *cobra.Command {
 }
 
 func measureCPU(root string, interval time.Duration) ([]cpuResult, error) {
-	before, err := readIdle(root)
-	if err != nil {
-		return nil, err
-	}
-	start := time.Now()
-	time.Sleep(interval)
-	elapsedUS := uint64(time.Since(start) / time.Microsecond)
-	after, err := readIdle(root)
+	usage, err := sampleCPUUsage(root, interval)
 	if err != nil {
 		return nil, err
 	}
@@ -77,14 +75,12 @@ func measureCPU(root string, interval time.Duration) ([]cpuResult, error) {
 
 	results := make([]cpuResult, 0, len(frequencies))
 	for cpu, frequency := range frequencies {
-		a, okA := after[cpu]
-		b, okB := before[cpu]
-		if !okA || !okB {
+		busy, ok := usage[cpu]
+		if !ok {
 			continue
 		}
 		results = append(results, cpuResult{
-			cpu: cpu, freqKHz: frequency.currentKHz, maxFreqKHz: frequency.maxKHz,
-			busy: busyPercent(b.idleUS, a.idleUS, elapsedUS),
+			cpu: cpu, freqKHz: frequency.currentKHz, maxFreqKHz: frequency.maxKHz, busy: busy,
 		})
 	}
 	sort.Slice(results, func(i, j int) bool { return results[i].cpu < results[j].cpu })
@@ -92,6 +88,93 @@ func measureCPU(root string, interval time.Duration) ([]cpuResult, error) {
 		return nil, errors.New("no online CPUs with readable cpufreq and cpuidle data")
 	}
 	return results, nil
+}
+
+func sampleCPUUsage(root string, interval time.Duration) (map[int]float64, error) {
+	before, err := readCPUStat("/proc/stat")
+	if err == nil {
+		time.Sleep(interval)
+		after, err := readCPUStat("/proc/stat")
+		if err != nil {
+			return nil, err
+		}
+		usage := make(map[int]float64, len(after))
+		for cpu, current := range after {
+			if previous, ok := before[cpu]; ok {
+				usage[cpu] = statBusyPercent(previous, current)
+			}
+		}
+		return usage, nil
+	}
+	if !errors.Is(err, fs.ErrPermission) && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+
+	idleBefore, err := readIdle(root)
+	if err != nil {
+		return nil, err
+	}
+	start := time.Now()
+	time.Sleep(interval)
+	elapsedUS := uint64(time.Since(start) / time.Microsecond)
+	idleAfter, err := readIdle(root)
+	if err != nil {
+		return nil, err
+	}
+	usage := make(map[int]float64, len(idleAfter))
+	for cpu, current := range idleAfter {
+		if previous, ok := idleBefore[cpu]; ok {
+			usage[cpu] = busyPercent(previous.idleUS, current.idleUS, elapsedUS)
+		}
+	}
+	return usage, nil
+}
+
+func readCPUStat(path string) (map[int]cpuStat, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	stats := make(map[int]cpuStat)
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 5 || !strings.HasPrefix(fields[0], "cpu") || fields[0] == "cpu" {
+			continue
+		}
+		cpu, err := strconv.Atoi(strings.TrimPrefix(fields[0], "cpu"))
+		if err != nil {
+			return nil, fmt.Errorf("parse %s CPU number: %w", path, err)
+		}
+		var values [8]uint64
+		for index := 1; index < len(fields) && index <= len(values); index++ {
+			value, err := strconv.ParseUint(fields[index], 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("parse %s %s: %w", path, fields[0], err)
+			}
+			values[index-1] = value
+		}
+		var total uint64
+		for _, value := range values {
+			total += value
+		}
+		stats[cpu] = cpuStat{total: total, idle: values[3] + values[4]}
+	}
+	if len(stats) == 0 {
+		return nil, fmt.Errorf("%s contains no per-CPU counters", path)
+	}
+	return stats, nil
+}
+
+func statBusyPercent(before, after cpuStat) float64 {
+	if after.total <= before.total || after.idle < before.idle {
+		return 0
+	}
+	total := after.total - before.total
+	idle := after.idle - before.idle
+	if idle >= total {
+		return 0
+	}
+	return 100 * (1 - float64(idle)/float64(total))
 }
 
 func readIdle(root string) (map[int]cpuSample, error) {
