@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -12,13 +13,13 @@ import (
 
 var chargerAttributes = []sysfsAttribute{
 	{"online", "Online", booleanValue},
-	{"usb_type", "USB type", textValue},
+	{"usb_type", "USB type", selectedValue},
 	{"voltage_now", "Voltage", scaledValue(1_000_000, "V")},
 	{"voltage_max", "Maximum voltage", scaledValue(1_000_000, "V")},
-	{"current_now", "Current", scaledValue(1_000, "mA")},
-	{"current_max", "Maximum current", scaledValue(1_000, "mA")},
-	{"input_current_limit", "Input current limit", scaledValue(1_000, "mA")},
-	{"temp", "Temperature", scaledValue(10, "°C")},
+	{"current_now", "Current", scaledValue(1_000_000, "A")},
+	{"current_max", "Maximum current", scaledValue(1_000_000, "A")},
+	{"input_current_limit", "Input current limit", scaledValue(1_000_000, "A")},
+	{"temp", "Temperature", scaledValue(1, "°C")},
 }
 
 func newChargerCommand() *cobra.Command {
@@ -35,6 +36,15 @@ func newChargerCommand() *cobra.Command {
 			return table.Flush()
 		},
 	}
+}
+
+func selectedValue(value string) (string, error) {
+	for _, field := range strings.Fields(value) {
+		if strings.HasPrefix(field, "[") && strings.HasSuffix(field, "]") {
+			return strings.Trim(field, "[]"), nil
+		}
+	}
+	return value, nil
 }
 
 func readCharger(root string) []batteryMetric {
