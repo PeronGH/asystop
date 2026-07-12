@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -38,6 +40,7 @@ func readPanel() []batteryMetric {
 	)
 
 	var metrics []batteryMetric
+	metrics = appendPanelIdentity(metrics, connector)
 	metrics = appendPanelAttribute(metrics, connector, sysfsAttribute{"status", "Status", textValue})
 	metrics = appendPanelAttribute(metrics, connector, sysfsAttribute{"enabled", "Enabled", textValue})
 	metrics = appendPanelAttribute(metrics, connector, sysfsAttribute{"dpms", "DPMS", textValue})
@@ -66,6 +69,54 @@ func readPanel() []batteryMetric {
 	metrics = appendPanelAttribute(metrics, crtc, sysfsAttribute{"measured_fps", "Measured FPS", measuredFPSValue})
 	metrics = appendPanelAttribute(metrics, crtc, sysfsAttribute{"fps_periodicity_ms", "FPS sample period", suffixValue(" ms")})
 	return metrics
+}
+
+func appendPanelIdentity(metrics []batteryMetric, connector string) []batteryMetric {
+	if value, err := readText("/proc/devinfo/lcd"); err == nil {
+		fields := parsePanelDeviceInfo(value)
+		if value := fields["manufacture"]; value != "" {
+			metrics = append(metrics, batteryMetric{label: "Manufacturer", value: value})
+		}
+		if value := fields["version"]; value != "" {
+			metrics = append(metrics, batteryMetric{label: "Panel version", value: value})
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		metrics = append(metrics, batteryMetric{label: "Panel identity", value: readErrorValue(err)})
+	}
+
+	if edid, err := os.ReadFile(filepath.Join(connector, "edid")); err == nil {
+		if value := parseEDIDText(edid); value != "" {
+			metrics = append(metrics, batteryMetric{label: "EDID identifier", value: value})
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		metrics = append(metrics, batteryMetric{label: "EDID identifier", value: readErrorValue(err)})
+	}
+	metrics = appendPanelAttribute(metrics, "/sys/kernel/oplus_display", sysfsAttribute{"panel_id", "Panel ID", textValue})
+	return metrics
+}
+
+func parsePanelDeviceInfo(value string) map[string]string {
+	fields := make(map[string]string)
+	for _, line := range strings.Split(value, "\n") {
+		key, value, found := strings.Cut(line, ":")
+		if found {
+			fields[strings.TrimPrefix(strings.TrimSpace(key), "Device ")] = strings.TrimSpace(value)
+		}
+	}
+	return fields
+}
+
+func parseEDIDText(edid []byte) string {
+	if len(edid) < 128 || !bytes.Equal(edid[:8], []byte{0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00}) {
+		return ""
+	}
+	for offset := 54; offset+18 <= 126; offset += 18 {
+		descriptor := edid[offset : offset+18]
+		if bytes.Equal(descriptor[:3], []byte{0, 0, 0}) && (descriptor[3] == 0xfc || descriptor[3] == 0xfe) {
+			return strings.TrimSpace(strings.TrimRight(string(descriptor[5:18]), "\x00\n\r "))
+		}
+	}
+	return ""
 }
 
 func appendPanelAttribute(metrics []batteryMetric, root string, attribute sysfsAttribute) []batteryMetric {

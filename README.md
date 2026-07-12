@@ -112,6 +112,4 @@ Reads UFS descriptor sysfs relative to `/sys/class/scsi_host/host0/device/..`. F
 sudo ./asystop panel
 ```
 
-Reads fixed Qualcomm SDE/DPU DRM sysfs paths — `card0-DSI-1`, `sde-conn-2-DSI-1`, `panel0-backlight`, and `card0-sde-crtc-0` — so this section is tightly coupled to a single-DSI Snapdragon panel layout. Reports: connector status, enabled, DPMS, connector ID; supported resolutions, refresh rates, and mode types (command/video) parsed from the connector `modes` file; panel power state and TWM flag; backlight brightness (current / max with percentage), actual brightness, backlight power, backlight type, brightness scale; and measured FPS with its sample period.
-
-EDID is not read or interpreted.
+Reads fixed Qualcomm SDE/DPU DRM sysfs paths — `card0-DSI-1`, `sde-conn-2-DSI-1`, `panel0-backlight`, and `card0-sde-crtc-0` — so this section is tightly coupled to a single-DSI Snapdragon panel layout. Reports vendor identity fields from `/proc/devinfo/lcd`, the monitor text descriptor from the connector EDID, and the Oplus hardware panel ID when available. It also reports connector status, enabled, DPMS, connector ID; supported resolutions, refresh rates, and mode types (command/video) parsed from the connector `modes` file; panel power state and TWM flag; backlight brightness (current / max with percentage), actual brightness, backlight power, backlight type, brightness scale; and measured FPS with its sample period.
