@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"text/tabwriter"
 	"time"
 )
 
@@ -36,9 +37,14 @@ func main() {
 		fmt.Fprintf(os.Stderr, "asystop: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Println("CPU  FREQUENCY  BUSY")
+	table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(table, "CPU\tFREQUENCY\tBUSY")
 	for _, r := range results {
-		fmt.Printf("%-4d %7.0f MHz  %5.1f%%\n", r.cpu, float64(r.freqKHz)/1000, r.busy)
+		fmt.Fprintf(table, "%d\t%.0f MHz\t%.1f%%\n", r.cpu, float64(r.freqKHz)/1000, r.busy)
+	}
+	if err := table.Flush(); err != nil {
+		fmt.Fprintf(os.Stderr, "asystop: write output: %v\n", err)
+		os.Exit(1)
 	}
 }
 
