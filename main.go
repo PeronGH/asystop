@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io/fs"
 	"os"
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
 type cpuSample struct {
@@ -31,28 +32,50 @@ type frequency struct {
 }
 
 func main() {
-	interval := flag.Duration("interval", 500*time.Millisecond, "measurement interval")
-	flag.Parse()
-	if *interval <= 0 {
-		fmt.Fprintln(os.Stderr, "asystop: interval must be positive")
-		os.Exit(2)
-	}
-
-	results, err := measure("/sys/devices/system/cpu", *interval)
-	if err != nil {
+	command := newRootCommand()
+	if err := command.Execute(); err != nil {
 		fmt.Fprintf(os.Stderr, "asystop: %v\n", err)
 		os.Exit(1)
 	}
-	table := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(table, "CPU\tFREQUENCY\tMAX\tBUSY")
-	for _, r := range results {
-		fmt.Fprintf(table, "%d\t%.0f MHz\t%.0f MHz\t%.1f%%\n",
-			r.cpu, float64(r.freqKHz)/1000, float64(r.maxFreqKHz)/1000, r.busy)
+}
+
+func newRootCommand() *cobra.Command {
+	root := &cobra.Command{
+		Use:           "asystop",
+		Short:         "Inspect Android and Linux system performance",
+		Args:          cobra.NoArgs,
+		SilenceErrors: true,
+		SilenceUsage:  true,
 	}
-	if err := table.Flush(); err != nil {
-		fmt.Fprintf(os.Stderr, "asystop: write output: %v\n", err)
-		os.Exit(1)
+	root.AddCommand(newCPUCommand())
+	return root
+}
+
+func newCPUCommand() *cobra.Command {
+	interval := 500 * time.Millisecond
+	command := &cobra.Command{
+		Use:   "cpu",
+		Short: "Show a one-shot CPU frequency and utilization snapshot",
+		Args:  cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			if interval <= 0 {
+				return errors.New("interval must be positive")
+			}
+			results, err := measure("/sys/devices/system/cpu", interval)
+			if err != nil {
+				return err
+			}
+			table := tabwriter.NewWriter(command.OutOrStdout(), 0, 0, 2, ' ', 0)
+			fmt.Fprintln(table, "CPU\tFREQUENCY\tMAX\tBUSY")
+			for _, r := range results {
+				fmt.Fprintf(table, "%d\t%.0f MHz\t%.0f MHz\t%.1f%%\n",
+					r.cpu, float64(r.freqKHz)/1000, float64(r.maxFreqKHz)/1000, r.busy)
+			}
+			return table.Flush()
+		},
 	}
+	command.Flags().DurationVarP(&interval, "interval", "i", interval, "measurement interval")
+	return command
 }
 
 func measure(root string, interval time.Duration) ([]result, error) {

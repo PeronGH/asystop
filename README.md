@@ -4,8 +4,10 @@ A one-shot, rootless Linux/Android CPU frequency and utilization snapshot. It re
 
 ```sh
 go build -o asystop .
-./asystop
-./asystop -interval 1s
+./asystop cpu
+./asystop cpu --interval 1s
+# Short form:
+./asystop cpu -i 1s
 ```
 
 Example output:
